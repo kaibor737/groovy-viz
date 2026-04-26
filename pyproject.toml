@@ -1,0 +1,15 @@
+[project]
+name = "viz"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "comtypes>=1.4.16",
+    "matplotlib>=3.10.9",
+    "numpy>=2.4.4",
+    "pillow>=12.2.0",
+    "pycaw>=20251023",
+    "pygame>=2.6.1",
+    "soundcard>=0.4.6",
+]
