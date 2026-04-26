@@ -50,7 +50,7 @@ MADNESS_SHAKE_PEAK = 28.0
 
 
 class AudioCapture:
-    """WASAPI loopback capture into a rolling FFT_SIZE buffer."""
+    """Capture audio into a rolling FFT_SIZE buffer."""
 
     def __init__(self):
         self.buffer = np.zeros(FFT_SIZE, dtype=np.float32)
@@ -60,9 +60,14 @@ class AudioCapture:
         self.thread.start()
 
     def _loop(self):
-        speaker = sc.default_speaker()
-        mic = sc.get_microphone(id=str(speaker.name), include_loopback=True)
         chunk = 512
+        try:
+            speaker = sc.default_speaker()
+            mic = sc.get_microphone(id=str(speaker.name), include_loopback=True)
+        except Exception:
+            mic = sc.default_microphone()
+            print("[viz] loopback capture unavailable; using default microphone input")
+
         with mic.recorder(samplerate=SAMPLE_RATE, blocksize=chunk) as rec:
             while self.running:
                 data = rec.record(numframes=chunk)
@@ -711,7 +716,8 @@ def main():
     pygame.init()
     info = pygame.display.Info()
     WIDTH, HEIGHT = info.current_w, info.current_h
-    screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.NOFRAME)
+    flags = pygame.FULLSCREEN if sys.platform == "darwin" else pygame.NOFRAME
+    screen = pygame.display.set_mode((WIDTH, HEIGHT), flags)
     pygame.display.set_caption("Groovy Scooby Spectrum")
     clock = pygame.time.Clock()
     font = pygame.font.SysFont("comicsansms", 44, bold=True)
