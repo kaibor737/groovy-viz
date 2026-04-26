@@ -18,6 +18,7 @@ FFT_SIZE = 2048
 NUM_BARS = 80
 FPS = 60
 WIDTH, HEIGHT = 1280, 720
+WINDOWED_SIZE = (1280, 720)
 
 F_MIN, F_MAX = 30.0, 18000.0
 
@@ -50,7 +51,7 @@ MADNESS_SHAKE_PEAK = 28.0
 
 
 class AudioCapture:
-    """WASAPI loopback capture into a rolling FFT_SIZE buffer."""
+    """Capture audio into a rolling FFT_SIZE buffer."""
 
     def __init__(self):
         self.buffer = np.zeros(FFT_SIZE, dtype=np.float32)
@@ -60,9 +61,14 @@ class AudioCapture:
         self.thread.start()
 
     def _loop(self):
-        speaker = sc.default_speaker()
-        mic = sc.get_microphone(id=str(speaker.name), include_loopback=True)
         chunk = 512
+        try:
+            speaker = sc.default_speaker()
+            mic = sc.get_microphone(id=str(speaker.name), include_loopback=True)
+        except Exception:
+            mic = sc.default_microphone()
+            print("[viz] loopback capture unavailable; using default microphone input")
+
         with mic.recorder(samplerate=SAMPLE_RATE, blocksize=chunk) as rec:
             while self.running:
                 data = rec.record(numframes=chunk)
@@ -706,13 +712,39 @@ def draw_title(surf, font, t):
     surf.blit(rainbow, (pos_x, pos_y))
 
 
+def apply_window_size(width, height, doge, sparkles, rings, madness):
+    global WIDTH, HEIGHT
+    WIDTH, HEIGHT = max(640, int(width)), max(360, int(height))
+    if doge is not None:
+        doge.screen_w = WIDTH
+        doge.screen_h = HEIGHT
+        doge.x = min(max(0.0, doge.x), max(0.0, WIDTH - doge.w))
+        doge.y = min(max(0.0, doge.y), max(0.0, HEIGHT - doge.h))
+    sparkles.screen_w = WIDTH
+    sparkles.screen_h = HEIGHT
+    rings.cx = WIDTH // 2
+    rings.cy = HEIGHT // 2
+    rings.max_r = max(WIDTH, HEIGHT) * 0.9
+    madness.screen_w = WIDTH
+    madness.screen_h = HEIGHT
+    madness.strobe_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+
+
+def create_display(fullscreen, windowed_size):
+    if fullscreen:
+        info = pygame.display.Info()
+        return pygame.display.set_mode((info.current_w, info.current_h), pygame.FULLSCREEN)
+    return pygame.display.set_mode(windowed_size, pygame.RESIZABLE)
+
+
 def main():
     global WIDTH, HEIGHT
     pygame.init()
-    info = pygame.display.Info()
-    WIDTH, HEIGHT = info.current_w, info.current_h
-    screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.NOFRAME)
+    fullscreen = sys.platform == "darwin"
+    windowed_size = WINDOWED_SIZE
+    screen = create_display(fullscreen, windowed_size)
     pygame.display.set_caption("Groovy Scooby Spectrum")
+    WIDTH, HEIGHT = screen.get_size()
     clock = pygame.time.Clock()
     font = pygame.font.SysFont("comicsansms", 44, bold=True)
     bpm_font = pygame.font.SysFont("comicsansms", 36, bold=True)
@@ -746,10 +778,22 @@ def main():
             elif ev.type == pygame.KEYDOWN:
                 if ev.key == pygame.K_ESCAPE:
                     running = False
+                elif ev.key == pygame.K_F11:
+                    if not fullscreen:
+                        windowed_size = screen.get_size()
+                    fullscreen = not fullscreen
+                    screen = create_display(fullscreen, windowed_size)
+                    apply_window_size(*screen.get_size(), doge, sparkles, rings, madness)
+                    world = pygame.Surface((WIDTH, HEIGHT)).convert()
                 elif ev.key == pygame.K_RIGHT and doge is not None:
                     doge.nudge_speed(DOGE_SPEED_STEP)
                 elif ev.key == pygame.K_LEFT and doge is not None:
                     doge.nudge_speed(1.0 / DOGE_SPEED_STEP)
+            elif ev.type == pygame.VIDEORESIZE and not fullscreen:
+                windowed_size = (ev.w, ev.h)
+                screen = create_display(False, windowed_size)
+                apply_window_size(ev.w, ev.h, doge, sparkles, rings, madness)
+                world = pygame.Surface((WIDTH, HEIGHT)).convert()
 
         bars = compute_bars(audio.snapshot(), edges)
 
